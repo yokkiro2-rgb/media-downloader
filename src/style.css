@@ -372,6 +372,7 @@ kbd { border: 1px solid var(--line); border-radius: 2px; padding: 1px 3px; backg
 .tooltip {
   z-index: 20; max-width: 260px; background: var(--text); color: var(--input);
   padding: 4px 7px; border-radius: var(--radius); font-size: .86em; overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .disclosure-trigger { display: flex; align-items: center; gap: 5px; width: fit-content; color: var(--muted); font-size: .86em; padding: 2px 0; }
 .disclosure-trigger:hover { color: var(--text); }
@@ -453,7 +454,7 @@ kbd { border: 1px solid var(--line); border-radius: 2px; padding: 1px 3px; backg
   .page-tools { flex-wrap: wrap; }
 }
 
-.downloader-route:not([hidden]), .tooltip { animation: surface-in calc(130ms * var(--motion)) ease-out; }
+.downloader-route:not([hidden]) { animation: surface-in calc(130ms * var(--motion)) ease-out; }
 .menu[data-state="open"] { animation: menu-in calc(120ms * var(--motion)) ease-out; }
 .menu[data-state="closed"] { animation: menu-out calc(85ms * var(--motion)) ease-in; }
 .disclosure-content[data-state="open"] { animation: disclosure-in calc(150ms * var(--motion)) ease-out; }

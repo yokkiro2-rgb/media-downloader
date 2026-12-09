@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, report } from "./api";
 import type { Settings } from "./types";
 
@@ -98,18 +99,35 @@ const variables = {
   accentText: "--accent-text", signal: "--signal",
 } satisfies Record<Color, string>;
 
+let nativeTheme: "light" | "dark" | null | undefined;
+
 export function applyTheme(base: Settings["theme"], selected?: Theme) {
   const root = document.documentElement;
   root.dataset.theme = base;
   if (selected) root.dataset.studioTheme = selected.dark ? "dark" : "light";
   else delete root.dataset.studioTheme;
   for (const key of Object.keys(variables) as Color[]) {
-    root.style.setProperty(variables[key], selected?.colors[key] ?? "");
+    const value = selected?.colors[key];
+    if (value) root.style.setProperty(variables[key], value);
+    else root.style.removeProperty(variables[key]);
   }
-  root.style.setProperty("--radius", selected ? `${selected.radius}px` : "");
-  root.style.setProperty("--density", selected ? String(selected.density / 100) : "");
-  root.style.setProperty("--ui-font", selected ? `${selected.font}px` : "");
-  root.style.setProperty("--motion", selected ? String(selected.motion / 100) : "");
+  const setOrRemove = (name: string, value: string | undefined) => {
+    if (value) root.style.setProperty(name, value);
+    else root.style.removeProperty(name);
+  };
+  setOrRemove("--radius", selected ? `${selected.radius}px` : undefined);
+  setOrRemove("--density", selected ? String(selected.density / 100) : undefined);
+  setOrRemove("--ui-font", selected ? `${selected.font}px` : undefined);
+  setOrRemove("--motion", selected ? String(selected.motion / 100) : undefined);
+
+  const native = selected ? (selected.dark ? "dark" : "light") : base === "system" ? null : base;
+  if (native !== nativeTheme) {
+    nativeTheme = native;
+    void getCurrentWindow().setTheme(native).catch(error => {
+      nativeTheme = undefined;
+      report(error);
+    });
+  }
 }
 
 export const defaultShortcuts = {

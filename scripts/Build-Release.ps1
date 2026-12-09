@@ -26,7 +26,7 @@ try {
 
     $target = Join-Path $root 'src-tauri\target\release'
     $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
-    $portable = Join-Path $out 'Media Downloader Portable'
+    $portable = Join-Path $out "Media Downloader $version Portable"
     New-Item -ItemType Directory -Force -Path $portable | Out-Null
     $app = Join-Path $portable 'Media Downloader.exe'
     Copy-Item -LiteralPath (Join-Path $target 'media-downloader.exe') -Destination $app -Force

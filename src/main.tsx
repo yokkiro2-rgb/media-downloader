@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import { Toaster, toast } from "sonner";
 import { api, report } from "./api";
 import { applyTheme, shortcutCode, shortcutLabel, useAppearance, useTheme, type Shortcut } from "./appearance";
-import { Button, Hint, Tooltips } from "./components/controls";
+import { Button, closeHints, Hint, Tooltips } from "./components/controls";
 import { Downloader } from "./components/downloader";
 import { Inspector, Player } from "./components/inspector";
 import { CommandPalette, ResizeHandle, type Command } from "./components/workspace";
@@ -96,6 +96,7 @@ function Studio() {
   useEffect(() => {
     applyTheme(settings?.theme ?? "system", theme);
   }, [settings?.theme, theme]);
+  useEffect(() => { closeHints(); }, [page, inspected, palette]);
   useEffect(() => { if (surface.current) surface.current.scrollTop = 0; }, [page]);
   useEffect(() => {
     if (inspected) {

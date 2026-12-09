@@ -6,14 +6,58 @@ import * as Switch from "@radix-ui/react-switch";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronUp, FolderOpen, Star, X } from "lucide-react";
-import { Children, isValidElement, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ButtonHTMLAttributes, type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { report } from "../api";
 import { useAppearance } from "../appearance";
 
 export const Tooltips = Tooltip.Provider;
 
+const closeHintsEvent = "media-downloader:close-hints";
+export function closeHints() {
+  window.dispatchEvent(new Event(closeHintsEvent));
+}
+
 export function Hint({ text, children }: { text: string; children: React.ReactElement }) {
-  return <Tooltip.Root><Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+  const [open, setOpen] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  const cancel = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  const hide = () => { cancel(); setOpen(false); };
+  const show = (delay = 420) => {
+    cancel();
+    timer.current = window.setTimeout(() => setOpen(true), delay);
+  };
+
+  useEffect(() => {
+    const close = () => hide();
+    window.addEventListener(closeHintsEvent, close);
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener(closeHintsEvent, close);
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("blur", close);
+      cancel();
+    };
+  }, []);
+
+  const trigger = Children.only(children) as React.ReactElement<React.HTMLAttributes<HTMLElement>>;
+  const props = trigger.props;
+  return <Tooltip.Root open={open} onOpenChange={next => { if (!next) hide(); }} disableHoverableContent>
+    <Tooltip.Trigger asChild>{cloneElement(trigger, {
+      onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => { props.onPointerEnter?.(event); show(); },
+      onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => { props.onPointerLeave?.(event); hide(); },
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => { props.onPointerDown?.(event); hide(); },
+      onFocus: (event: FocusEvent<HTMLElement>) => {
+        props.onFocus?.(event);
+        if (event.currentTarget.matches(":focus-visible")) show(0); else hide();
+      },
+      onBlur: (event: FocusEvent<HTMLElement>) => { props.onBlur?.(event); hide(); },
+      onClick: (event: ReactMouseEvent<HTMLElement>) => { props.onClick?.(event); hide(); },
+    })}</Tooltip.Trigger>
     <Tooltip.Portal><Tooltip.Content sideOffset={5} collisionPadding={8} className="tooltip">{text}</Tooltip.Content></Tooltip.Portal>
   </Tooltip.Root>;
 }

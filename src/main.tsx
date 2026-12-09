@@ -149,6 +149,7 @@ function Studio() {
     <header className="app-header">
       <div className="brand"><div className="brand-icon"><AudioLines /></div><strong>MEDIA DOWNLOADER</strong></div>
       <span className="app-caption mono">MEDIA TOOL / YT + SC</span>
+      <span className="signal-mark" aria-hidden="true"><span /><span /><span /></span>
       <div className="header-actions">
         <Button className="small command-trigger" title="Открыть палитру команд" onClick={() => setPalette(true)}>
           <CommandIcon /><span>Команды</span>{shortcuts.palette && <kbd>{shortcutLabel(shortcuts.palette)}</kbd>}
@@ -177,7 +178,7 @@ function Studio() {
           min={124} max={250} direction={1} onResize={sidebar => useAppearance.getState().setLayout({ sidebar })} />}
       </nav>
       <main className="surface" id="workspace" ref={surface}>
-        <div className="section-heading">
+        <div className="section-heading" data-code={section.code}>
           <div className="section-index mono">{section.code}</div>
           <h1>{section.name}</h1>
           <span className="section-label mono">{layout.focus ? "FOCUS MODE" : section.label}</span>

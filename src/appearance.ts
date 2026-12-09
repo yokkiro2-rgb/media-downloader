@@ -26,35 +26,35 @@ function theme(name: string, dark: boolean, colors: Theme["colors"], radius = 0)
 
 export const themes: Record<string, Theme> = {
   cobalt: theme("Cobalt", false, {
-    surface: "#e9edfd", chrome: "#dce4ff", panel: "#f6f8ff", input: "#ffffff", text: "#101e4c",
-    muted: "#46547b", line: "#8497d4", accent: "#1939d5", accentText: "#ffffff", signal: "#1939d5",
+    surface: "#dbe4f5", chrome: "#c4d3ee", panel: "#e9eff9", input: "#f7faff", text: "#0a1b3d",
+    muted: "#44577a", line: "#7b90b6", accent: "#1b45c9", accentText: "#f7faff", signal: "#0a2b7d",
   }),
   signal: theme("Signal", false, {
-    surface: "#f3ebe4", chrome: "#f0dcd2", panel: "#fff7ef", input: "#fffdf9", text: "#351e20",
-    muted: "#6d4b4d", line: "#b28c87", accent: "#b5202a", accentText: "#ffffff", signal: "#b5202a",
+    surface: "#e9ddd8", chrome: "#d9c8c2", panel: "#f3e9e4", input: "#fcf7f4", text: "#32191b",
+    muted: "#654548", line: "#a97b78", accent: "#9e2932", accentText: "#fff6f4", signal: "#5d1b21",
   }),
   primary: theme("Primary", false, {
-    surface: "#eceef5", chrome: "#dce2f1", panel: "#f8f9ff", input: "#ffffff", text: "#111b37",
-    muted: "#47536d", line: "#8d9ab9", accent: "#173acb", accentText: "#ffffff", signal: "#c31e32",
+    surface: "#dde4ec", chrome: "#c8d4e2", panel: "#eaf0f6", input: "#f9fbfd", text: "#0f1d30",
+    muted: "#42546a", line: "#7f91a7", accent: "#275781", accentText: "#f8fbff", signal: "#173d5c",
   }),
   midnight: theme("Midnight", true, {
-    surface: "#0d1426", chrome: "#141e37", panel: "#18243d", input: "#0f192d", text: "#ecf1ff",
-    muted: "#a6b5d5", line: "#4b5c82", accent: "#96afff", accentText: "#101b39", signal: "#ff697b",
+    surface: "#06101f", chrome: "#0b1a2e", panel: "#101f35", input: "#081526", text: "#e4ecf8",
+    muted: "#9aacc6", line: "#354d6b", accent: "#7aa2dc", accentText: "#06101f", signal: "#4f78b3",
   }),
   paper: theme("Paper", false, {
-    surface: "#eae4d7", chrome: "#e1dac9", panel: "#f5efe3", input: "#fff9ec", text: "#302d26",
-    muted: "#625c4e", line: "#ada18d", accent: "#4b5541", accentText: "#ffffff", signal: "#923b32",
-  }, 2),
+    surface: "#e7decd", chrome: "#d8cdb7", panel: "#f1e8d8", input: "#fbf5e8", text: "#2c281f",
+    muted: "#5f5748", line: "#9d8d70", accent: "#5a4a33", accentText: "#fbf7ed", signal: "#3f3324",
+  }),
 };
 
 const legacyLight = theme("Light", false, {
-  surface: "#e7e8e5", chrome: "#d8dcd9", panel: "#f0f0ec", input: "#f8f8f5", text: "#202a30",
-  muted: "#56636b", line: "#bbc3c2", accent: "#527588", accentText: "#f7fafb", signal: "#9c4540",
-}, 4);
+  surface: "#dce5f2", chrome: "#c7d5e8", panel: "#edf2f9", input: "#f8fbff", text: "#10213b",
+  muted: "#485b75", line: "#8297b2", accent: "#255ca8", accentText: "#f9fcff", signal: "#173f72",
+});
 const legacyDark = theme("Dark", true, {
-  surface: "#252a2d", chrome: "#202629", panel: "#2e3438", input: "#252b2e", text: "#e1e6e8",
-  muted: "#a7b3b9", line: "#4a565c", accent: "#4d7185", accentText: "#f5fafc", signal: "#ec9a90",
-}, 4);
+  surface: "#0b1524", chrome: "#101e31", panel: "#16263c", input: "#0d1a2c", text: "#e3ebf5",
+  muted: "#9aabc0", line: "#3d5370", accent: "#79a0cf", accentText: "#07111f", signal: "#4f739f",
+});
 
 export function legacyTheme(base: Settings["theme"]) {
   return base === "dark" || (base === "system" && matchMedia("(prefers-color-scheme: dark)").matches)

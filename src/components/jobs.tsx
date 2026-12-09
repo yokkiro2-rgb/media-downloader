@@ -1,8 +1,10 @@
-import { AlertCircle, ArrowUpRight, Check, Clock3, FolderOpen, ListMusic, RotateCcw, X } from "lucide-react";
+import * as ContextMenu from "@radix-ui/react-context-menu";
+import { ArrowUpRight, Check, Clock3, Copy, Ellipsis, FolderOpen, ListMusic, PanelRight, Play, RotateCcw, X } from "lucide-react";
 import { useState } from "react";
-import { api, report } from "../api";
+import { api, copyResultPath, report } from "../api";
+import { useStudio } from "../store";
 import type { Job, Phase, Source } from "../types";
-import { Button, Modal } from "./controls";
+import { Button, Menu, MenuItem } from "./controls";
 import { formatNames } from "./output";
 
 export const sourceNames: Record<Source, string> = { youTube: "YouTube", soundCloud: "SoundCloud", local: "Локальный файл" };
@@ -28,8 +30,14 @@ export function size(bytes: number | null) {
   return `${(bytes / unit[0]).toLocaleString("ru", { maximumFractionDigits: 1 })} ${unit[1]}`;
 }
 
-export function JobTable({ jobs, history = false, compact = false }: { jobs: Job[]; history?: boolean; compact?: boolean }) {
-  const [detail, setDetail] = useState<Job | null>(null);
+export function resultFormat(job: Job) {
+  return job.outputPath?.split(".").at(-1)?.toUpperCase() ?? formatNames[job.format];
+}
+
+export function JobTable({ jobs, history = false, compact = false, groupBy }: {
+  jobs: Job[]; history?: boolean; compact?: boolean; groupBy?: (job: Job) => string;
+}) {
+  const selected = useStudio(state => state.inspectedJob?.id);
   const [busy, setBusy] = useState<string[]>([]);
   const run = async (id: string, action: () => Promise<unknown>) => {
     setBusy(items => [...items, id]);
@@ -41,7 +49,13 @@ export function JobTable({ jobs, history = false, compact = false }: { jobs: Job
     <span>{history ? "Подходящих файлов нет." : "Очередь пуста."}</span>
     {!history && <small>Найди медиа по ссылке или перетащи файл.</small>}
   </div>;
-  return <>
+  const groups = new Map<string, { job: Job; index: number }[]>();
+  jobs.forEach((job, index) => {
+    const key = groupBy?.(job) ?? "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)?.push({ job, index });
+  });
+  return (
     <div className={`table-scroll ${compact ? "compact" : ""}`}>
       <table className="job-table">
         <thead><tr>
@@ -51,15 +65,32 @@ export function JobTable({ jobs, history = false, compact = false }: { jobs: Job
           {!history && <th>Скорость / ETA</th>}
           <th>Состояние</th><th className="row-actions">Действия</th>
         </tr></thead>
-        <tbody>{jobs.map((job, index) => {
+        {[...groups].map(([group, entries]) => <tbody key={group}>
+          {group && <tr className="job-group"><th colSpan={history ? 7 : 8} scope="rowgroup">{group} <span className="mono">{entries.length}</span></th></tr>}
+          {entries.map(({ job, index }) => {
           const canCancel = ["queued", "preparing", "downloading", "converting"].includes(job.phase);
           const canRetry = ["failed", "cancelled", "interrupted"].includes(job.phase);
           const percent = job.percent;
-          const format = job.outputPath?.split(".").at(-1)?.toUpperCase() ?? formatNames[job.format];
-          return <tr key={job.id} data-phase={job.phase}>
+          const file = job.phase === "completed" ? job.outputPath : null;
+          const inspect = () => useStudio.getState().inspectJob(job);
+          const actions = [
+            { label: "Открыть Inspector", icon: PanelRight, action: inspect },
+            ...(file ? [
+              { label: "Слушать", icon: Play, action: () => useStudio.getState().playJob(job) },
+              { label: "Открыть файл", icon: ArrowUpRight, action: () => void api.openResult(job.id, false).catch(report) },
+              { label: "Показать в Проводнике", icon: FolderOpen, action: () => void api.openResult(job.id, true).catch(report) },
+              { label: "Копировать путь", icon: Copy, action: () => copyResultPath(file) },
+            ] : []),
+            ...(canCancel && !busy.includes(job.id) ? [{ label: "Отменить задачу", icon: X, action: () => void run(job.id, () => api.cancel(job.id)) }] : []),
+            ...(canRetry && !busy.includes(job.id) ? [{ label: "Повторить задачу", icon: RotateCcw, action: () => void run(job.id, () => api.retry(job.id)) }] : []),
+          ];
+          return <ContextMenu.Root key={job.id}>
+            <ContextMenu.Trigger asChild><tr data-phase={job.phase} data-selected={selected === job.id || undefined}>
             <td className="row-index mono">{String(index + 1).padStart(2, "0")}</td>
-            <td className="job-name"><strong title={job.title}>{job.title}</strong><small>{job.artist ? `${job.artist} · ` : ""}{sourceNames[job.source]}</small></td>
-            <td className="mono">{format}</td>
+            <td className="job-name"><button type="button" className="job-link" data-inspect-id={job.id} aria-label={`Inspector: ${job.title}`} onClick={inspect} title={job.title}>
+              <strong>{job.title}</strong>
+            </button><small>{job.artist ? `${job.artist} · ` : ""}{sourceNames[job.source]}</small></td>
+            <td className="mono">{resultFormat(job)}</td>
             {history ? <td className="mono">{job.finished ? new Date(job.finished * 1000).toLocaleDateString("ru") : "—"}</td> :
               <td className="progress-cell"><div className="progress-wrap">
                 <progress value={percent ?? (job.phase === "queued" || canRetry ? 0 : undefined)} max={100} aria-label={`Прогресс: ${job.title}`} />
@@ -73,23 +104,22 @@ export function JobTable({ jobs, history = false, compact = false }: { jobs: Job
                 onClick={() => void run(job.id, () => api.cancel(job.id))}><X /></Button>}
               {canRetry && <Button className="icon small" title="Повторить / возобновить" aria-label="Повторить" disabled={busy.includes(job.id)}
                 onClick={() => void run(job.id, () => api.retry(job.id))}><RotateCcw /></Button>}
-              {job.outputPath && <>
+              {file && <>
                 <Button className="icon small" title="Открыть файл" aria-label="Открыть файл" onClick={() => void api.openResult(job.id, false).catch(report)}><ArrowUpRight /></Button>
                 <Button className="icon small" title="Показать в Проводнике" aria-label="Показать в Проводнике" onClick={() => void api.openResult(job.id, true).catch(report)}><FolderOpen /></Button>
               </>}
-              {(job.message || job.warnings.length > 0) && <Button className="icon small" title="Подробности" aria-label="Подробности"
-                onClick={() => setDetail(job)}><AlertCircle /></Button>}
-              {job.phase === "completed" && !job.outputPath && <Check size={14} />}
+              {job.phase === "completed" && !file && <Check size={14} />}
+              <Menu label={`Действия: ${job.title}`} icon={<Ellipsis />}>
+                {actions.map(({ label, icon: Icon, action }) => <MenuItem key={label} onSelect={action}><Icon size={14} /> {label}</MenuItem>)}
+              </Menu>
             </div></td>
-          </tr>;
-        })}</tbody>
+          </tr></ContextMenu.Trigger>
+          <ContextMenu.Portal><ContextMenu.Content className="menu" collisionPadding={8}>
+            {actions.map(({ label, icon: Icon, action }) => <ContextMenu.Item className="menu-item" key={label} onSelect={action}><Icon size={14} /> {label}</ContextMenu.Item>)}
+          </ContextMenu.Content></ContextMenu.Portal>
+          </ContextMenu.Root>;
+        })}</tbody>)}
       </table>
     </div>
-    {detail && <Modal title={phaseNames[detail.phase]} subtitle={detail.title} close={() => setDetail(null)}>
-      {detail.outputPath && <p className="mono wrap">{detail.outputPath}</p>}
-      {detail.message && <p className="wrap">{detail.message}</p>}
-      {detail.warnings.length > 0 && <ul className="warning-list">{detail.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
-      <Button onClick={() => void api.logsWindow().catch(report)}>Технический журнал</Button>
-    </Modal>}
-  </>;
+  );
 }

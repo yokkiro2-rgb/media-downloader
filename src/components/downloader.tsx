@@ -5,9 +5,11 @@ import { Clipboard, Download, FileAudio, FilePlus2, ListFilter, Loader2, Pencil,
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, report } from "../api";
+import { useAppearance } from "../appearance";
 import { useStudio } from "../store";
 import type { Input, Inspection, Job, Media, Metadata, Output, Settings } from "../types";
-import { Button, Field, Modal, Panel, Select } from "./controls";
+import { Button, Modal, Panel, Select } from "./controls";
+import { TagFields } from "./inspector";
 import { JobTable, size, sourceNames, timecode } from "./jobs";
 import { changeMode, defaultOutput, DestinationControls, FormatControls } from "./output";
 
@@ -16,6 +18,7 @@ const identity = (media: Media) => `${media.input.kind}:${media.input.value}`;
 
 export function Downloader({ settings, jobs }: { settings: Settings; jobs: Job[] }) {
   const presets = useStudio(state => state.presets);
+  const layout = useAppearance(state => state.layout);
   const [output, setOutput] = useState(() => defaultOutput(settings.destination, settings.filename));
   const [presetId, setPresetId] = useState("original");
   const [text, setText] = useState("");
@@ -240,7 +243,7 @@ export function Downloader({ settings, jobs }: { settings: Settings; jobs: Job[]
       <Button className="small" onClick={() => importText(suggestion)}>Загрузить данные</Button>
       <Button className="icon small flat" aria-label="Скрыть подсказку" onClick={() => setSuggestion("")}><X /></Button>
     </div>}
-    <section className="media-strip" aria-label="Данные источника">
+    {layout.preview && (!layout.focus || focused) && <section className="media-strip" aria-label="Данные источника">
       <div className="artwork">{previewImage ? <img src={previewImage} alt={`Обложка: ${displayed?.title}`} referrerPolicy="no-referrer" /> : <FileAudio />}</div>
       {displayed && focused ? <>
         <div className="media-cell track"><span>Название</span><strong title={displayed.title}>{displayed.title}</strong>
@@ -254,7 +257,7 @@ export function Downloader({ settings, jobs }: { settings: Settings; jobs: Job[]
         </div>
       </> : <div className="media-empty"><strong>{loading ? "Получение данных…" : "Нет выбранного медиа"}</strong>
         <span>Вставь ссылку или перетащи медиа, .txt либо .url.</span></div>}
-    </section>
+    </section>}
     {inspection?.playlist && <Panel title={inspection.title || "Плейлист"} className="playlist"
       action={<div className="toolbar"><span className="mono">{selected.length} / {inspection.items.length}</span>
         <Button className="small" onClick={() => setSelection(new Set(inspection.items.map(identity)))}>Выбрать всё</Button>
@@ -275,7 +278,7 @@ export function Downloader({ settings, jobs }: { settings: Settings; jobs: Job[]
         const preset = presets.find(item => item.id === event.target.value);
         if (preset) { setPresetId(preset.id); setOutput(audioOnly ? changeMode(preset.output, "audio") : { ...preset.output }); }
       }}><option value="">Свои параметры</option>{presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</Select>}>
-        <div className="panel-body"><FormatControls output={currentOutput} onChange={applyOutput} audioOnly={audioOnly} /></div>
+        <div className="panel-body"><FormatControls output={currentOutput} onChange={applyOutput} audioOnly={audioOnly} expanded={!layout.focus && layout.mode === "advanced"} /></div>
       </Panel>
       <Panel title="Сохранение">
         <div className="panel-body"><DestinationControls output={currentOutput} onChange={applyOutput} /></div>
@@ -287,10 +290,10 @@ export function Downloader({ settings, jobs }: { settings: Settings; jobs: Job[]
         <small>Занятые имена получают суффикс.</small>
       </aside>
     </div>
-    <Panel title="Очередь загрузок" className="queue-compact"
+    {layout.queue && !layout.focus && <Panel title="Очередь загрузок" className="queue-compact"
       action={<Button className="small flat" onClick={() => useStudio.getState().navigate("queue")}>Открыть очередь</Button>}>
       <JobTable jobs={jobs.slice(-8)} compact />
-    </Panel>
+    </Panel>}
     {editing && <MetadataEditor metadata={edits[identity(editing)] ?? editing.metadata} close={() => setEditing(null)}
       save={tags => { setEdits(previous => ({ ...previous, [identity(editing)]: tags })); setEditing(null); }} />}
     {formats && <Modal title="Доступные потоки" subtitle={formats.metadata.title} close={() => setFormats(null)}>
@@ -310,8 +313,7 @@ function MetadataEditor({ metadata, close, save }: { metadata: Metadata; close: 
   const set = (key: keyof Metadata, value: string) => setDraft(previous => ({ ...previous, [key]: value }));
   return <Modal title="Метаданные" subtitle="Изменения применяются к имени и тегам этой композиции." close={close}>
     <form className="metadata-form" onSubmit={event => { event.preventDefault(); save(draft); }}>
-      {([["title", "Название"], ["artist", "Исполнитель"], ["album", "Альбом"], ["date", "Дата"], ["sourceUrl", "Оригинальный источник"]] as const)
-        .map(([key, label]) => <Field label={label} key={key}><input value={draft[key]} required={key === "title"} onChange={event => set(key, event.target.value)} /></Field>)}
+      <TagFields value={draft} onChange={setDraft} />
       <div className="toolbar">
         <Button onClick={() => void open({ title: "Выбрать обложку", filters: [{ name: "Изображения", extensions: ["jpg", "jpeg", "png", "webp"] }] })
           .then(path => { if (typeof path === "string") set("artwork", path); }).catch(report)}>Заменить обложку</Button>

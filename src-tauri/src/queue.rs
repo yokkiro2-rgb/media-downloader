@@ -25,6 +25,7 @@ use tauri_plugin_notification::NotificationExt;
 #[serde(tag = "event", content = "data", rename_all = "camelCase")]
 pub enum Event {
     Job(Job),
+    ResultUpdated(Job),
     Log(String),
     Problem(String),
 }
@@ -56,6 +57,8 @@ struct Inner {
 pub struct Queue {
     pub engine: Engine,
     pub engine_update: tokio::sync::Mutex<()>,
+    pub result_edit: Mutex<()>,
+    pub waveform: tokio::sync::Mutex<()>,
     inner: Mutex<Inner>,
     app: AppHandle,
 }
@@ -71,6 +74,8 @@ impl Queue {
         Ok(Arc::new(Self {
             engine,
             engine_update: tokio::sync::Mutex::new(()),
+            result_edit: Mutex::new(()),
+            waveform: tokio::sync::Mutex::new(()),
             app,
             inner: Mutex::new(Inner {
                 db,
@@ -242,11 +247,18 @@ impl Queue {
         self.lock()?.db.history(search, source)
     }
 
+    pub fn appearance(&self) -> Result<Option<String>> {
+        self.lock()?.db.appearance()
+    }
+
+    pub fn save_appearance(&self, json: Option<&str>) -> Result<()> {
+        self.lock()?.db.save_appearance(json)
+    }
+
     pub fn file(&self, id: &str) -> Result<PathBuf> {
-        let path = self
-            .lock()?
-            .db
-            .job(id)?
+        let job = self.lock()?.db.job(id)?;
+        ensure!(job.phase == Phase::Completed, "Задача ещё не завершена.");
+        let path = job
             .output_path
             .context("У задачи ещё нет сохранённого файла.")?;
         ensure!(
@@ -255,6 +267,24 @@ impl Queue {
             path.display()
         );
         Ok(path)
+    }
+
+    pub fn update_result(
+        &self,
+        id: &str,
+        metadata: &crate::model::Metadata,
+        bytes: u64,
+    ) -> Result<Job> {
+        let mut inner = self.lock()?;
+        let mut job = inner.db.job(id)?;
+        ensure!(job.phase == Phase::Completed, "Задача ещё не завершена.");
+        job.title.clone_from(&metadata.title);
+        job.artist.clone_from(&metadata.artist);
+        job.bytes = Some(bytes);
+        job.total = Some(bytes);
+        inner.db.update(&job)?;
+        send(&mut inner, Event::ResultUpdated(job.clone()));
+        Ok(job)
     }
 
     pub fn logs(&self) -> Result<Vec<String>> {

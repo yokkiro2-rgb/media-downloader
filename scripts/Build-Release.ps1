@@ -1,5 +1,8 @@
+param([string]$OutputDirectory = '')
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$out = if ($OutputDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory) } else { Join-Path $root 'release' }
 $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $previousJobs = $env:CARGO_BUILD_JOBS
 $remap = @(
@@ -22,7 +25,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
 
     $target = Join-Path $root 'src-tauri\target\release'
-    $out = Join-Path $root 'release'
     $version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
     $portable = Join-Path $out 'Media Downloader Portable'
     New-Item -ItemType Directory -Force -Path $portable | Out-Null

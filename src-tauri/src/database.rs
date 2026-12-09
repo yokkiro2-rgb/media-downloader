@@ -22,6 +22,7 @@ impl Database {
              );
              CREATE INDEX IF NOT EXISTS jobs_phase ON jobs(phase, seq);
              CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS appearance (id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS presets (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);",
         )?;
         let db = Self(connection);
@@ -160,6 +161,33 @@ impl Database {
             "INSERT OR REPLACE INTO settings VALUES (1, ?1)",
             [serde_json::to_string(settings)?],
         )?;
+        Ok(())
+    }
+
+    pub fn appearance(&self) -> Result<Option<String>> {
+        Ok(self
+            .0
+            .query_row("SELECT json FROM appearance WHERE id=1", [], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn save_appearance(&self, json: Option<&str>) -> Result<()> {
+        if let Some(json) = json {
+            ensure!(
+                json.len() <= 1024 * 1024,
+                "Настройки внешнего вида превышают 1 МиБ."
+            );
+            ensure!(
+                serde_json::from_str::<serde_json::Value>(json)?.is_object(),
+                "Неверные настройки внешнего вида."
+            );
+            self.0
+                .execute("INSERT OR REPLACE INTO appearance VALUES (1, ?1)", [json])?;
+        } else {
+            self.0.execute("DELETE FROM appearance WHERE id=1", [])?;
+        }
         Ok(())
     }
 

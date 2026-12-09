@@ -10,6 +10,13 @@ interface StudioState {
   dataPath: string;
   version: string;
   historyRevision: number;
+  inspectedJob: Job | null;
+  playerJob: Job | null;
+  settingsTarget: "theme" | null;
+  showThemeStudio: () => void;
+  clearSettingsTarget: () => void;
+  inspectJob: (job: Job | null) => void;
+  playJob: (job: Job | null) => void;
   navigate: (page: Page) => void;
   hydrate: (snapshot: Snapshot) => void;
   mergeQueue: (jobs: Job[]) => void;
@@ -32,6 +39,13 @@ export const useStudio = create<StudioState>(set => ({
   dataPath: "",
   version: "",
   historyRevision: 0,
+  inspectedJob: null,
+  playerJob: null,
+  settingsTarget: null,
+  showThemeStudio: () => set({ page: "settings", settingsTarget: "theme" }),
+  clearSettingsTarget: () => set({ settingsTarget: null }),
+  inspectJob: inspectedJob => set({ inspectedJob }),
+  playJob: playerJob => set({ playerJob }),
   navigate: page => set({ page }),
   hydrate: snapshot => set(state => ({
     jobs: merge(state.jobs, snapshot.queue),
@@ -42,8 +56,10 @@ export const useStudio = create<StudioState>(set => ({
   })),
   mergeQueue: queue => set(state => ({ jobs: merge(state.jobs, queue) })),
   updateJob: job => set(state => ({
-    jobs: { ...state.jobs, [job.id]: job },
+    jobs: job.phase === "completed" && !state.jobs[job.id] ? state.jobs : { ...state.jobs, [job.id]: job },
     historyRevision: state.historyRevision + (job.phase === "completed" ? 1 : 0),
+    inspectedJob: state.inspectedJob?.id === job.id ? job : state.inspectedJob,
+    playerJob: state.playerJob?.id === job.id ? job : state.playerJob,
   })),
   setEngine: engine => set({ engine }),
   setPresets: presets => set({ presets }),

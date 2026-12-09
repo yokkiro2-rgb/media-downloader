@@ -8,9 +8,12 @@ mod model;
 mod presets;
 mod process;
 mod queue;
+mod results;
 mod settings;
 #[cfg(test)]
 mod tests;
+#[cfg(windows)]
+mod windows_drag;
 #[cfg(windows)]
 mod windows_drop;
 
@@ -31,6 +34,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .register_asynchronous_uri_scheme_protocol("result-media", results::serve)
         .setup(|app| {
             let engine = dependencies::layout(
                 &std::env::current_exe()?,
@@ -100,9 +104,15 @@ pub fn run() {
             commands::retry,
             commands::history,
             commands::save_settings,
+            commands::appearance,
+            commands::save_appearance,
             commands::save_preset,
             commands::delete_preset,
             commands::open_result,
+            commands::result_details,
+            commands::result_waveform,
+            commands::save_result_tags,
+            commands::drag_result,
             commands::open_logs,
             commands::technical_logs,
             commands::engine_status,

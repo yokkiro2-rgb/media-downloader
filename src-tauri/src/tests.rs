@@ -4,7 +4,7 @@ use crate::{
     downloader, media_engine,
     model::{Format, Input, Metadata, Mode, Output, Phase, Source, TaskRequest},
     presets::Preset,
-    process,
+    process, results,
     settings::Settings,
 };
 use anyhow::{Context, Result, ensure};
@@ -94,6 +94,13 @@ fn sqlite_recovers_interrupted_tasks_and_persists_history_settings_and_presets()
         ..Settings::default()
     };
     db.save_settings(&settings)?;
+    assert!(db.appearance()?.is_none());
+    db.save_appearance(Some(r#"{"state":{"themeId":"primary"},"version":0}"#))?;
+    assert!(db.save_appearance(Some("[]")).is_err());
+    assert!(
+        db.appearance()?
+            .is_some_and(|json| json.contains("primary"))
+    );
     let output = Output {
         destination: dir.0.clone(),
         ..Output::default()
@@ -158,6 +165,79 @@ fn sqlite_recovers_interrupted_tasks_and_persists_history_settings_and_presets()
     assert_eq!(preset.name, "Проверка");
     db.delete_preset(&preset.id)?;
     assert!(db.presets()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn result_inspector_reads_cover_and_waveform_and_preserves_samples_when_retagging() -> Result<()> {
+    let dir = TestDir::new()?;
+    let engine = dir.engine()?;
+    let cover = dir.0.join("Cover.jpg");
+    ffmpeg(
+        &engine,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=48x48:d=1",
+            "-frames:v",
+            "1",
+            "-update",
+            "1",
+        ],
+        &cover,
+    )?;
+    let file = dir.0.join("Проверка & result.mp3");
+    ffmpeg(
+        &engine,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2",
+            "-i",
+            &downloader::path_string(&cover),
+            "-map",
+            "0:a",
+            "-map",
+            "1:v",
+            "-af",
+            "volume=if(lt(t\\,1)\\,0\\,1):eval=frame",
+            "-c:a",
+            "libmp3lame",
+            "-c:v",
+            "copy",
+            "-disposition:v",
+            "attached_pic",
+            "-metadata",
+            "title=Original",
+        ],
+        &file,
+    )?;
+    let details = results::details(&engine, file.clone())?;
+    assert!(
+        details
+            .cover
+            .is_some_and(|data| data.starts_with(&[0xff, 0xd8]))
+    );
+    let peaks = results::waveform(&engine, &file)?;
+    assert!((20..=240).contains(&peaks.len()));
+    assert!(peaks.iter().take(10).all(|peak| *peak < 0.01));
+    assert!(peaks.iter().rev().take(10).any(|peak| *peak > 0.05));
+    let original = fs::read(&file)?;
+    assert!(results::write_tags(&engine, &file, &Metadata::default()).is_err());
+    assert_eq!(fs::read(&file)?, original);
+    let tags = Metadata {
+        title: "Новый заголовок".into(),
+        artist: "Demo Artist".into(),
+        ..Metadata::default()
+    };
+    let (saved, bytes) = results::write_tags(&engine, &file, &tags)?;
+    assert_eq!(saved.title, tags.title);
+    assert_eq!(saved.artist, tags.artist);
+    assert_eq!(bytes, fs::metadata(&file)?.len());
+    assert_eq!(results::waveform(&engine, &file)?, peaks);
+    assert!(results::details(&engine, file)?.cover.is_some());
     Ok(())
 }
 

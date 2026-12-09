@@ -1,6 +1,5 @@
-import { ChevronDown } from "lucide-react";
 import type { AudioCodec, Format, Mode, Output, VideoCodec } from "../types";
-import { Field, FolderField, Select, Toggle } from "./controls";
+import { Disclosure, Field, FolderField, Select, Toggle } from "./controls";
 
 export const audioFormats: Format[] = ["original", "mp3", "m4a", "opus", "flac", "wav"];
 export const videoFormats: Format[] = ["original", "mp4", "mkv", "webm"];
@@ -39,7 +38,9 @@ function audioOptions(format: Format): AudioCodec[] {
   }
 }
 
-export function FormatControls({ output, onChange, audioOnly = false }: { output: Output; onChange: (value: Output) => void; audioOnly?: boolean }) {
+export function FormatControls({ output, onChange, audioOnly = false, expanded = false }: {
+  output: Output; onChange: (value: Output) => void; audioOnly?: boolean; expanded?: boolean;
+}) {
   const change = (patch: Partial<Output>) => onChange({ ...output, ...patch });
   const isAudio = output.mode === "audio";
   const formats = isAudio ? audioFormats : videoFormats;
@@ -82,8 +83,7 @@ export function FormatControls({ output, onChange, audioOnly = false }: { output
         </Select>
       </Field>}
     </div>
-    <details className="advanced">
-      <summary><ChevronDown /> Кодеки и частота</summary>
+    <Disclosure key={String(expanded)} label="Кодеки и частота" defaultOpen={expanded}>
       <div className="control-grid">
         {hasAudio && <Field label="Аудиокодек">
           <Select value={codec} disabled={original} onChange={e => change({
@@ -104,7 +104,7 @@ export function FormatControls({ output, onChange, audioOnly = false }: { output
           </Select>
         </Field>}
       </div>
-    </details>
+    </Disclosure>
   </div>;
 }
 

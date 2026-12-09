@@ -1,9 +1,10 @@
 use crate::{
     dependencies::EngineStatus,
     downloader,
-    model::{Input, Inspection, Job, Source, TaskRequest},
+    model::{Input, Inspection, Job, Metadata, Source, TaskRequest},
     presets::Preset,
     queue::{Event, Queue, Snapshot},
+    results::{self, ResultDetails},
     settings::Settings,
 };
 use serde::Serialize;
@@ -74,6 +75,16 @@ pub fn save_settings(state: AppState<'_>, settings: Settings) -> Reply<Vec<Prese
 }
 
 #[tauri::command]
+pub fn appearance(state: AppState<'_>) -> Reply<Option<String>> {
+    state.appearance().map_err(error)
+}
+
+#[tauri::command]
+pub fn save_appearance(state: AppState<'_>, json: Option<String>) -> Reply<()> {
+    state.save_appearance(json.as_deref()).map_err(error)
+}
+
+#[tauri::command]
 pub fn save_preset(state: AppState<'_>, preset: Preset) -> Reply<Vec<Preset>> {
     state.save_preset(preset).map_err(error)
 }
@@ -92,6 +103,78 @@ pub fn open_result(app: AppHandle, state: AppState<'_>, id: String, reveal: bool
         app.opener()
             .open_path(path.to_string_lossy(), None::<&str>)
             .map_err(error)
+    }
+}
+
+#[tauri::command]
+pub async fn result_details(state: AppState<'_>, id: String) -> Reply<ResultDetails> {
+    let queue = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = queue.file(&id).map_err(error)?;
+        results::details(&queue.engine, path).map_err(error)
+    })
+    .await
+    .map_err(error)?
+}
+
+#[tauri::command]
+pub async fn result_waveform(state: AppState<'_>, id: String) -> Reply<Vec<f32>> {
+    let queue = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = queue
+            .waveform
+            .try_lock()
+            .map_err(|_| "Уже строится звуковая волна. Повторите после завершения.")?;
+        let path = queue.file(&id).map_err(error)?;
+        results::waveform(&queue.engine, &path).map_err(error)
+    })
+    .await
+    .map_err(error)?
+}
+
+#[tauri::command]
+pub async fn save_result_tags(state: AppState<'_>, id: String, tags: Metadata) -> Reply<Job> {
+    let queue = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = queue
+            .result_edit
+            .try_lock()
+            .map_err(|_| "Сохранение тегов уже выполняется.")?;
+        let path = queue.file(&id).map_err(error)?;
+        let (saved, bytes) = results::write_tags(&queue.engine, &path, &tags).map_err(error)?;
+        queue
+            .update_result(&id, &saved, bytes)
+            .map_err(|err| format!("Теги записаны, но историю не удалось обновить: {err:#}"))
+    })
+    .await
+    .map_err(error)?
+}
+
+#[tauri::command]
+pub async fn drag_result(window: WebviewWindow, state: AppState<'_>, id: String) -> Reply<()> {
+    #[cfg(windows)]
+    {
+        if window.label() != "main" {
+            return Err("Перетаскивание доступно в основном окне.".into());
+        }
+        let path = state.file(&id).map_err(error)?;
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let result = target
+                    .hwnd()
+                    .map_err(error)
+                    .and_then(|hwnd| crate::windows_drag::drag(hwnd, &path).map_err(error));
+                let _ = send.send(result);
+            })
+            .map_err(error)?;
+        receive.await.map_err(error)?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, state, id);
+        Err("Нативное перетаскивание доступно в Windows.".into())
     }
 }
 

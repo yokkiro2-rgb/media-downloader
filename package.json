@@ -1,7 +1,7 @@
 {
   "name": "media-downloader",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
@@ -12,8 +12,13 @@
   "dependencies": {
     "@fontsource/inter": "^5.2.0",
     "@fontsource/jetbrains-mono": "^5.2.0",
+    "@radix-ui/react-collapsible": "^1.2.4",
+    "@radix-ui/react-context-menu": "^2.4.4",
     "@radix-ui/react-dialog": "^1.1.0",
+    "@radix-ui/react-dropdown-menu": "^2.2.4",
+    "@radix-ui/react-select": "^2.4.4",
     "@radix-ui/react-switch": "^1.2.0",
+    "@radix-ui/react-tooltip": "^1.4.4",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.3.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
@@ -35,6 +40,8 @@
     "vite": "^7.3.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }

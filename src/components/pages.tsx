@@ -1,12 +1,15 @@
 import { AlertCircle, Check, Download, History, RefreshCw, Search, Terminal, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api, report } from "../api";
+import { applyTheme, useAppearance, useTheme } from "../appearance";
 import { useStudio } from "../store";
 import type { Job, Preset, Settings, Source } from "../types";
-import { Button, Field, FolderField, Modal, Panel, Select, Toggle } from "./controls";
-import { JobTable, sourceNames } from "./jobs";
+import { Button, Disclosure, Field, FolderField, Modal, Panel, Select, Toggle } from "./controls";
+import { JobTable, resultFormat, sourceNames } from "./jobs";
 import { defaultOutput, DestinationControls, formatNames, FormatControls, Naming } from "./output";
+import { ThemeStudio } from "./theme-studio";
+import { ShortcutSettings, WorkspaceSettings } from "./workspace";
 
 export function QueuePage({ jobs }: { jobs: Job[] }) {
   const [filter, setFilter] = useState("all");
@@ -25,6 +28,11 @@ export function QueuePage({ jobs }: { jobs: Job[] }) {
 export function HistoryPage() {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<Source | null>(null);
+  const [format, setFormat] = useState("");
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  const [sort, setSort] = useState("recent");
+  const [group, setGroup] = useState("none");
   const [items, setItems] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const revision = useStudio(state => state.historyRevision);
@@ -37,6 +45,25 @@ export function HistoryPage() {
     }, 140);
     return () => { active = false; window.clearTimeout(timer); };
   }, [query, source, revision]);
+  const formats = useMemo(() => [...new Set(items.map(resultFormat))].sort(), [items]);
+  const visible = useMemo(() => {
+    const min = from ? new Date(`${from}T00:00:00`).getTime() : -Infinity;
+    const end = until ? new Date(`${until}T00:00:00`) : null;
+    const max = end ? end.setDate(end.getDate() + 1) : Infinity;
+    const filtered = items.filter(job => {
+      const saved = (job.finished ?? 0) * 1000;
+      return (!format || resultFormat(job) === format) && saved >= min && saved < max;
+    });
+    if (sort === "name") filtered.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+    if (sort === "size") filtered.sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0));
+    if (sort === "old") filtered.reverse();
+    return filtered;
+  }, [items, format, from, until, sort]);
+  const groupBy = group === "source" ? (job: Job) => sourceNames[job.source]
+    : group === "format" ? resultFormat
+      : group === "date" ? (job: Job) => job.finished ? new Date(job.finished * 1000).toLocaleDateString("ru") : "Без даты"
+        : undefined;
+  const advanced = useAppearance(state => state.layout.mode === "advanced");
   return <div className="page-flow">
     <div className="page-tools">
       <div className="link-input"><Search /><input aria-label="Поиск по истории" placeholder="Название, исполнитель или путь" value={query} onChange={event => setQuery(event.target.value)} /></div>
@@ -44,8 +71,26 @@ export function HistoryPage() {
         <option value="">Все источники</option>{Object.entries(sourceNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </Select>
     </div>
-    <Panel title="История" action={<span className="mono subtle">{loading ? "Поиск…" : `${items.length} файлов`}</span>}>
-      <JobTable jobs={items} history />
+    <Disclosure key={String(advanced)} label="Фильтры и группировка" defaultOpen={advanced}>
+      <div className="control-grid history-filters">
+        <Field label="Формат"><Select aria-label="Формат истории" value={format} onChange={event => setFormat(event.target.value)}>
+          <option value="">Любой формат</option>{[...new Set([...formats, ...(format ? [format] : [])])].map(value => <option value={value} key={value}>{value}</option>)}
+        </Select></Field>
+        <Field label="С даты"><input type="date" value={from} max={until || undefined} onChange={event => setFrom(event.target.value)} /></Field>
+        <Field label="По дату"><input type="date" value={until} min={from || undefined} onChange={event => setUntil(event.target.value)} /></Field>
+        <Field label="Порядок"><Select aria-label="Порядок истории" value={sort} onChange={event => setSort(event.target.value)}>
+          <option value="recent">Сначала новые</option><option value="old">Сначала старые</option>
+          <option value="name">По названию</option><option value="size">По размеру</option>
+        </Select></Field>
+        <Field label="Группировка"><Select aria-label="Группировка истории" value={group} onChange={event => setGroup(event.target.value)}>
+          <option value="none">Без групп</option><option value="date">По дате</option>
+          <option value="source">По источнику</option><option value="format">По формату</option>
+        </Select></Field>
+        <Button onClick={() => { setQuery(""); setSource(null); setFormat(""); setFrom(""); setUntil(""); setSort("recent"); setGroup("none"); }}>Очистить фильтры</Button>
+      </div>
+    </Disclosure>
+    <Panel title="История" action={<span className="mono subtle">{loading ? "Поиск…" : `Файлов: ${visible.length}`}</span>}>
+      <JobTable jobs={visible} history groupBy={groupBy} />
     </Panel>
   </div>;
 }
@@ -115,7 +160,11 @@ export function SettingsPage({ settings }: { settings: Settings }) {
 
   async function save() {
     setSaving(true);
-    try { useStudio.getState().setSettings(draft, await api.saveSettings(draft)); toast.success("Настройки сохранены"); }
+    try {
+      useStudio.getState().setSettings(draft, await api.saveSettings(draft));
+      if (draft.theme !== settings.theme) useAppearance.getState().setTheme("legacy");
+      toast.success("Настройки сохранены");
+    }
     catch (error) { report(error); }
     finally { setSaving(false); }
   }
@@ -138,7 +187,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
     <Panel title="Основные настройки" action={<Button className="selected" disabled={saving} onClick={() => void save()}><Check /> Применить</Button>}>
       <div className="panel-body settings-grid">
         <div className="settings-group">
-          <Field label="Тема"><Select value={draft.theme} onChange={event => change({ theme: event.target.value as Settings["theme"] })}>
+          <Field label="Классическая тема"><Select aria-label="Классическая тема" value={draft.theme} onChange={event => change({ theme: event.target.value as Settings["theme"] })}>
             <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
           </Select></Field>
           <Field label="Параллельных задач"><Select value={draft.parallel} onChange={event => change({ parallel: Number(event.target.value) })}>
@@ -156,6 +205,9 @@ export function SettingsPage({ settings }: { settings: Settings }) {
         </div>
       </div>
     </Panel>
+    <ThemeStudio base={settings.theme} />
+    <WorkspaceSettings />
+    <ShortcutSettings />
     <Panel title="Движок и диагностика" action={<Button className="small" onClick={() => void api.logsWindow().catch(report)}><Terminal /> Журнал</Button>}>
       <div className="panel-body settings-group">
         <div className="engine-details">
@@ -170,27 +222,21 @@ export function SettingsPage({ settings }: { settings: Settings }) {
         </div>
       </div>
     </Panel>
-    <Panel title="Горячие клавиши">
-      <div className="panel-body shortcut-list">
-        <span><kbd>Ctrl</kbd> <kbd>L</kbd> Ссылка</span>
-        <span><kbd>Ctrl</kbd> <kbd>J</kbd> Очередь</span>
-        <span><kbd>Ctrl</kbd> <kbd>H</kbd> История</span>
-        <span><kbd>Ctrl</kbd> <kbd>,</kbd> Настройки</span>
-        <span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> Журнал</span>
-      </div>
-    </Panel>
   </div>;
 }
 
 export function LogsWindow() {
   const [lines, setLines] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [base, setBase] = useState<Settings["theme"]>("system");
+  const theme = useTheme();
+  useEffect(() => applyTheme(base, theme), [base, theme]);
   useEffect(() => {
     let current = true;
     void api.subscribe(event => {
       if (current && event.event === "log") setLines(lines => [...lines.slice(-499), event.data]);
     }).then(snapshot => {
-      if (current) document.documentElement.dataset.theme = snapshot.settings.theme;
+      if (current) setBase(snapshot.settings.theme);
       return api.logs();
     }).then(logs => { if (current) setLines(logs); }).catch(report);
     return () => { current = false; };

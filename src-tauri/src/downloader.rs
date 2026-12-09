@@ -184,95 +184,113 @@ pub fn inspect(engine: &Engine, input: &Input, cancel: &AtomicBool) -> Result<In
     let (input, source) = normalize(input)?;
     if let Input::Local(path) = &input {
         let info = probe(engine, path, cancel)?;
-        let tag = |key: &str| {
-            std::iter::once(&info["format"]["tags"])
-                .chain(
-                    info["streams"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|stream| &stream["tags"]),
-                )
-                .filter_map(Value::as_object)
-                .find_map(|tags| {
-                    tags.iter()
-                        .find(|(name, _)| name.eq_ignore_ascii_case(key))
-                        .and_then(|(_, value)| value.as_str())
-                        .filter(|value| !value.is_empty())
-                })
-                .unwrap_or_default()
-                .to_owned()
-        };
-        let title = first_nonempty([
-            tag("title"),
-            path.file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into(),
-        ]);
-        let formats = info["streams"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|s| {
-                let codec = string(s, "codec_name");
-                let kind = string(s, "codec_type");
-                if kind != "audio"
-                    && (kind != "video" || s["disposition"]["attached_pic"].as_u64() == Some(1))
-                {
-                    return None;
-                }
-                Some(MediaFormat {
-                    id: s["index"].to_string(),
-                    extension: path
-                        .extension()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into(),
-                    description: codec.clone(),
-                    width: integer(s, "width"),
-                    height: integer(s, "height"),
-                    audio_codec: (kind == "audio").then(|| codec.clone()),
-                    video_codec: (kind == "video").then_some(codec),
-                    audio_bitrate: number(s, "bit_rate").map(|b| b / 1000.0),
-                    sample_rate: integer(s, "sample_rate"),
-                    size: integer(&info["format"], "size"),
-                })
-            })
-            .collect::<Vec<_>>();
-        ensure!(!formats.is_empty(), "В файле нет аудио или видео.");
-        let metadata = Metadata {
-            title: title.clone(),
-            artist: tag("artist"),
-            album: tag("album"),
-            date: tag("date"),
-            source_url: tag("comment"),
-            artwork: String::new(),
-        };
-        let item = Media {
-            input,
-            source,
-            metadata,
-            duration: number(&info["format"], "duration"),
-            formats,
-        };
-        return Ok(Inspection {
-            title,
-            playlist: false,
-            items: vec![item],
-            unavailable: 0,
-        });
+        return local_inspection(input.clone(), source, &info);
     }
 
     let Input::Remote(url) = &input else {
         unreachable!()
     };
+    inspect_remote(engine, url, input.clone(), source, cancel)
+}
+
+pub fn local_inspection(input: Input, source: Source, info: &Value) -> Result<Inspection> {
+    let Input::Local(path) = &input else {
+        bail!("Нужен путь к локальному файлу.");
+    };
+    let tag = |key: &str| {
+        std::iter::once(&info["format"]["tags"])
+            .chain(
+                info["streams"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|stream| stream["disposition"]["attached_pic"].as_u64() != Some(1))
+                    .map(|stream| &stream["tags"]),
+            )
+            .filter_map(Value::as_object)
+            .find_map(|tags| {
+                tags.iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(key))
+                    .and_then(|(_, value)| value.as_str())
+                    .filter(|value| !value.is_empty())
+            })
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let title = first_nonempty([
+        tag("title"),
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into(),
+    ]);
+    let formats = info["streams"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| {
+            let codec = string(s, "codec_name");
+            let kind = string(s, "codec_type");
+            if kind != "audio"
+                && (kind != "video" || s["disposition"]["attached_pic"].as_u64() == Some(1))
+            {
+                return None;
+            }
+            Some(MediaFormat {
+                id: s["index"].to_string(),
+                extension: path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into(),
+                description: codec.clone(),
+                width: integer(s, "width"),
+                height: integer(s, "height"),
+                audio_codec: (kind == "audio").then(|| codec.clone()),
+                video_codec: (kind == "video").then_some(codec),
+                audio_bitrate: number(s, "bit_rate").map(|b| b / 1000.0),
+                sample_rate: integer(s, "sample_rate"),
+                size: integer(&info["format"], "size"),
+            })
+        })
+        .collect::<Vec<_>>();
+    ensure!(!formats.is_empty(), "В файле нет аудио или видео.");
+    let metadata = Metadata {
+        title: title.clone(),
+        artist: tag("artist"),
+        album: tag("album"),
+        date: tag("date"),
+        source_url: tag("comment"),
+        artwork: String::new(),
+    };
+    let item = Media {
+        input,
+        source,
+        metadata,
+        duration: number(&info["format"], "duration"),
+        formats,
+    };
+    Ok(Inspection {
+        title,
+        playlist: false,
+        items: vec![item],
+        unavailable: 0,
+    })
+}
+
+fn inspect_remote(
+    engine: &Engine,
+    url: &str,
+    input: Input,
+    source: Source,
+    cancel: &AtomicBool,
+) -> Result<Inspection> {
     let mut args = base_args(engine);
     args.extend([
         "--flat-playlist".into(),
         "--dump-single-json".into(),
         "--".into(),
-        url.clone(),
+        url.into(),
     ]);
     let raw = process::capture(&engine.ytdlp(), &args, &engine.data, cancel)?;
     let info: Value = serde_json::from_str(&raw).context("Не удалось прочитать ответ yt-dlp")?;

@@ -44,6 +44,12 @@ export interface Inspection {
   unavailable: number;
 }
 
+export interface ResultDetails {
+  media: Media;
+  cover: number[] | null;
+  cover_error: string | null;
+}
+
 export interface Output {
   mode: Mode;
   format: Format;
@@ -121,5 +127,6 @@ export interface EngineStatus {
 
 export type QueueEvent =
   | { event: "job"; data: Job }
+  | { event: "resultUpdated"; data: Job }
   | { event: "log"; data: string }
   | { event: "problem"; data: string };

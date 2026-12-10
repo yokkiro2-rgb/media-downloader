@@ -2,7 +2,7 @@
 
 Загрузчик аудио и видео с YouTube и SoundCloud для Windows 10/11 x64. Поддерживает плейлисты, параллельную очередь, конвертацию локальных файлов, пресеты, редактирование тегов и историю.
 
-[Скачать установщик или портативную версию](../../releases/latest).
+[Скачать установщик или портативную версию](https://github.com/yokkiro2-rgb/media-downloader/releases/latest).
 
 ## Рабочее пространство
 
@@ -14,19 +14,10 @@
 
 Темы, избранные папки, раскладка и сочетания хранятся вместе с данными приложения. Чтобы перенести портативную установку, закрой приложение и перенеси всю папку, включая `data` и `portable.flag`. Обновление сохраняет настройки, очередь, историю и пресеты 2.0.0. Пути к готовым файлам в истории остаются абсолютными.
 
-## Сборка для Windows
-
-Нужны Node.js, Rust с MSVC, Visual Studio Build Tools с C++ и Windows SDK, а также WebView2. Из корня проекта в PowerShell:
-
-```powershell
-.\scripts\Build-Release.ps1 -OutputDirectory .\release\2.1.0
-cargo test --manifest-path .\src-tauri\Cargo.toml --locked -j 2
-```
-
-Скрипт проверяет контрольные суммы движков и собирает NSIS-установщик и портативный ZIP. При запуске без `-OutputDirectory` пакеты записываются в `release`.
-
 ## Скриншоты
 
-![Экран «Загрузка» в теме Primary](assets/screenshots/downloader-light.png)
+![Экран «Загрузка»: ссылка SoundCloud, превью трека и параметры вывода (тема Primary)](assets/screenshots/downloader-light.png)
 
-![Экран «История» с Inspector в теме Midnight](assets/screenshots/history-dark.png)
+![История с открытым Inspector: обложка, волна и метаданные файла (тема Midnight)](assets/screenshots/history-dark.png)
+
+![Настройки и Theme Studio (тема Midnight)](assets/screenshots/settings-dark.png)
